@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "entries": [
+    {
+      "rule_id": "nil-context",
+      "path": "reporter_test.go",
+      "message_key": "nil-context",
+      "source_fingerprint": "26477136c68d809e55713ccab4c9bfca57df128b88f7ac969540a49da7f96a94",
+      "count": 1
+    }
+  ]
+}
