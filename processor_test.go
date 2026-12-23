@@ -212,30 +212,47 @@ func TestProcessorDropsInvalidCommandTags(t *testing.T) {
 }
 
 // Errors from one capture point group apart by command, job, operation and
-// the caller's grouping names; unsafe or oversized names are dropped.
+// group; unsafe or oversized names are dropped from tags and fingerprint.
 func TestProcessorGroupsByWhatFailed(t *testing.T) {
 	t.Parallel()
 
-	processed := processor{}.process(&sentry.Event{}, &sentry.EventHint{
-		Data: capture{scope: Scope{
-			Command:   "operator:import-plan",
-			Job:       "import-dataset.v1",
-			Operation: "app.validate_address",
-			Group:     []string{"provider_timeout", "has space", strings.Repeat("a", 129)},
-		}},
+	fingerprint := func(scope Scope) ([]string, map[string]string) {
+		processed := processor{}.process(&sentry.Event{}, &sentry.EventHint{Data: capture{scope: scope}})
+		return processed.Fingerprint, processed.Tags
+	}
+	got, tags := fingerprint(Scope{
+		Command:   "operator:import-plan",
+		Job:       "import-dataset.v1",
+		Operation: "app.validate_address",
+		Group:     "provider_timeout",
 	})
 	want := []string{
 		"{{ default }}", "command:operator:import-plan", "job:import-dataset.v1",
-		"operation:app.validate_address", "provider_timeout",
+		"operation:app.validate_address", "group:provider_timeout",
 	}
-	if !reflect.DeepEqual(processed.Fingerprint, want) || processed.Tags["operation"] != "app.validate_address" {
-		t.Fatalf("fingerprint = %#v, tags = %#v", processed.Fingerprint, processed.Tags)
+	if !reflect.DeepEqual(got, want) || tags["operation"] != "app.validate_address" {
+		t.Fatalf("fingerprint = %#v, tags = %#v", got, tags)
 	}
-	unsafe := processor{}.process(&sentry.Event{}, &sentry.EventHint{
-		Data: capture{scope: Scope{Operation: "app.x token=secret"}},
-	})
-	if _, present := unsafe.Tags["operation"]; present || len(unsafe.Fingerprint) != 1 {
-		t.Fatalf("unsafe operation kept: %#v %#v", unsafe.Tags, unsafe.Fingerprint)
+	longest := strings.Repeat("a", 128)
+	if got, _ := fingerprint(Scope{Operation: longest, Group: longest}); len(got) != 3 {
+		t.Fatalf("128-byte names were dropped: %#v", got)
+	}
+	for name, scope := range map[string]Scope{
+		"unsafe operation":    {Operation: "app.x token=secret"},
+		"oversized operation": {Operation: strings.Repeat("a", 129)},
+		"unsafe group":        {Group: "has space"},
+		"oversized group":     {Group: strings.Repeat("a", 129)},
+		"unsafe command":      {Command: "import token=secret"},
+		"unsafe job":          {Job: "job token=secret"},
+		"oversized job":       {Job: strings.Repeat("a", 129)},
+	} {
+		got, tags := fingerprint(scope)
+		if len(got) != 1 {
+			t.Fatalf("%s: fingerprint = %#v", name, got)
+		}
+		if _, present := tags["operation"]; present {
+			t.Fatalf("%s: operation tag kept", name)
+		}
 	}
 }
 
