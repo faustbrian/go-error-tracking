@@ -76,6 +76,14 @@ type Scope struct {
 	// Job and Attempts become the queue context of a worker error.
 	Job      string
 	Attempts int
+	// Operation names what failed, such as an RPC method, and becomes the
+	// operation tag when it is a plain name.
+	Operation string
+	// Group lists plain names, such as a failure code, that separate this
+	// error from others raised at the same capture point. The command, job
+	// and operation are part of the grouping too, so errors from one shared
+	// wrapper but different commands, jobs or operations group apart.
+	Group []string
 }
 
 // Reporter sends errors to Better Stack Errors. A nil or disabled Reporter

@@ -160,3 +160,11 @@ func validCommand(command string) bool {
 func validJob(job string) bool {
 	return jobName.MatchString(job)
 }
+
+// maximumGroupName bounds an operation or grouping name, so a caller cannot
+// put an unbounded value into tags or the fingerprint.
+const maximumGroupName = 128
+
+func validGroupName(name string) bool {
+	return len(name) <= maximumGroupName && jobName.MatchString(name)
+}

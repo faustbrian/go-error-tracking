@@ -211,6 +211,34 @@ func TestProcessorDropsInvalidCommandTags(t *testing.T) {
 	}
 }
 
+// Errors from one capture point group apart by command, job, operation and
+// the caller's grouping names; unsafe or oversized names are dropped.
+func TestProcessorGroupsByWhatFailed(t *testing.T) {
+	t.Parallel()
+
+	processed := processor{}.process(&sentry.Event{}, &sentry.EventHint{
+		Data: capture{scope: Scope{
+			Command:   "operator:import-plan",
+			Job:       "import-dataset.v1",
+			Operation: "app.validate_address",
+			Group:     []string{"provider_timeout", "has space", strings.Repeat("a", 129)},
+		}},
+	})
+	want := []string{
+		"{{ default }}", "command:operator:import-plan", "job:import-dataset.v1",
+		"operation:app.validate_address", "provider_timeout",
+	}
+	if !reflect.DeepEqual(processed.Fingerprint, want) || processed.Tags["operation"] != "app.validate_address" {
+		t.Fatalf("fingerprint = %#v, tags = %#v", processed.Fingerprint, processed.Tags)
+	}
+	unsafe := processor{}.process(&sentry.Event{}, &sentry.EventHint{
+		Data: capture{scope: Scope{Operation: "app.x token=secret"}},
+	})
+	if _, present := unsafe.Tags["operation"]; present || len(unsafe.Fingerprint) != 1 {
+		t.Fatalf("unsafe operation kept: %#v %#v", unsafe.Tags, unsafe.Fingerprint)
+	}
+}
+
 type databaseTestError struct{ message string }
 
 func (err databaseTestError) Error() string { return err.message }

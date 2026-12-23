@@ -43,12 +43,26 @@ func (processor processor) process(
 		"application":  processor.application,
 		"runtime_role": string(runtime),
 	}
+	fingerprint := []string{"{{ default }}"}
 	if validCommand(details.scope.Command) {
 		event.Tags["command"] = details.scope.Command
+		fingerprint = append(fingerprint, "command:"+details.scope.Command)
 	}
 	job := details.scope.Job
 	if !validJob(job) {
 		job = ""
+	}
+	if job != "" {
+		fingerprint = append(fingerprint, "job:"+job)
+	}
+	if validGroupName(details.scope.Operation) {
+		event.Tags["operation"] = details.scope.Operation
+		fingerprint = append(fingerprint, "operation:"+details.scope.Operation)
+	}
+	for _, part := range details.scope.Group {
+		if validGroupName(part) {
+			fingerprint = append(fingerprint, part)
+		}
 	}
 	if details.request != nil && details.request.Route != "" {
 		event.Tags["http.route"] = details.request.Route
@@ -61,7 +75,7 @@ func (processor processor) process(
 	event.Attachments = nil
 	event.Modules = nil
 	event.Transaction = ""
-	event.Fingerprint = []string{"{{ default }}"}
+	event.Fingerprint = fingerprint
 
 	contexts := make(map[string]sentry.Context, len(event.Contexts)+2)
 	for name := range event.Contexts {
