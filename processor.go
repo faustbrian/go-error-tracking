@@ -20,9 +20,11 @@ type processor struct {
 }
 
 // process is the BeforeSend hook. It ports legacy Postal's
-// BetterStackErrorEventProcessor: only the application, runtime, command and
-// route tags, the queue context and the trace identifiers survive, and every
-// message is redacted.
+// BetterStackErrorEventProcessor: only the application, runtime, command,
+// operation and route tags, the queue context and the trace identifiers
+// survive, and every message is redacted. The fingerprint is the default
+// grouping plus the command, job, operation and group, so failures from one
+// shared capture point group apart.
 func (processor processor) process(
 	event *sentry.Event,
 	hint *sentry.EventHint,
@@ -43,12 +45,26 @@ func (processor processor) process(
 		"application":  processor.application,
 		"runtime_role": string(runtime),
 	}
+	fingerprint := []string{"{{ default }}"}
 	if validCommand(details.scope.Command) {
 		event.Tags["command"] = details.scope.Command
+		if len(details.scope.Command) <= maximumGroupName {
+			fingerprint = append(fingerprint, "command:"+details.scope.Command)
+		}
 	}
 	job := details.scope.Job
 	if !validJob(job) {
 		job = ""
+	}
+	if job != "" && len(job) <= maximumGroupName {
+		fingerprint = append(fingerprint, "job:"+job)
+	}
+	if validGroupName(details.scope.Operation) {
+		event.Tags["operation"] = details.scope.Operation
+		fingerprint = append(fingerprint, "operation:"+details.scope.Operation)
+	}
+	if validGroupName(details.scope.Group) {
+		fingerprint = append(fingerprint, "group:"+details.scope.Group)
 	}
 	if details.request != nil && details.request.Route != "" {
 		event.Tags["http.route"] = details.request.Route
@@ -61,7 +77,7 @@ func (processor processor) process(
 	event.Attachments = nil
 	event.Modules = nil
 	event.Transaction = ""
-	event.Fingerprint = []string{"{{ default }}"}
+	event.Fingerprint = fingerprint
 
 	contexts := make(map[string]sentry.Context, len(event.Contexts)+2)
 	for name := range event.Contexts {

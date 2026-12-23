@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,31 @@ func TestReporterSendsEnvironmentReleaseAndRuntimeIdentity(t *testing.T) {
 	mechanism, _ := exception["mechanism"].(map[string]any)
 	if exception["value"] != "Controlled reporting failure" || mechanism["handled"] != false {
 		t.Fatalf("exception = %#v", exception)
+	}
+}
+
+// The serialized event carries the operation tag and the grouping parts.
+func TestReporterSerializesTheOperationAndFingerprint(t *testing.T) {
+	t.Parallel()
+
+	tripper := &recordingRoundTripper{}
+	reporter := newTestReporter(t, tripper)
+	reporter.ReportUnhandled(context.Background(), errors.New("validation failed"), Scope{
+		Runtime: RuntimeHTTP, Operation: "app.validate_address", Group: "unsupported_country",
+	})
+	if !reporter.Flush(time.Second) {
+		t.Fatal("flush did not deliver")
+	}
+	bodies := tripper.delivered()
+	if len(bodies) != 1 {
+		t.Fatalf("delivered %d envelopes, want 1", len(bodies))
+	}
+	event := envelopeEvent(t, bodies[0])
+	tags, _ := event["tags"].(map[string]any)
+	fingerprint, _ := event["fingerprint"].([]any)
+	want := []any{"{{ default }}", "operation:app.validate_address", "group:unsupported_country"}
+	if tags["operation"] != "app.validate_address" || !reflect.DeepEqual(fingerprint, want) {
+		t.Fatalf("tags = %#v, fingerprint = %#v", tags, fingerprint)
 	}
 }
 

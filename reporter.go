@@ -76,6 +76,20 @@ type Scope struct {
 	// Job and Attempts become the queue context of a worker error.
 	Job      string
 	Attempts int
+	// Operation names what failed, such as an RPC method, and becomes the
+	// operation tag when it is a plain name of at most 128 bytes.
+	Operation string
+	// Group is a plain name of at most 128 bytes, such as a failure code,
+	// that separates this error from others raised at the same capture
+	// point. The command, job and operation are part of the grouping too,
+	// so errors from one shared wrapper but different commands, jobs or
+	// operations group apart.
+	//
+	// Operation and Group are neither redacted nor bounded in number of
+	// distinct values: they MUST come from a fixed list in code, such as
+	// registered method names or failure codes, never from request input or
+	// identifiers.
+	Group string
 }
 
 // Reporter sends errors to Better Stack Errors. A nil or disabled Reporter

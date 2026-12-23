@@ -10,7 +10,10 @@ protocol, with the redaction the legacy Laravel services applied.
 - Events carry no request, user, breadcrumb, module or source data. Request
   credentials, email addresses, URL query strings, bearer tokens, named
   secrets and database error messages are removed from messages; only the
-  route tags, the queue context and OpenTelemetry trace identifiers survive.
+  application, runtime, command, operation and route tags, the queue
+  context and OpenTelemetry trace identifiers survive.
+- Reports group by their command, job, operation and group besides the
+  default grouping, so failures from one shared capture point group apart.
 - Delivery never blocks the caller: events go to a bounded buffer and are
   dropped when it is full; `Flush` drains it for at most a bounded time and
   closes the reporter.

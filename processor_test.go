@@ -211,6 +211,51 @@ func TestProcessorDropsInvalidCommandTags(t *testing.T) {
 	}
 }
 
+// Errors from one capture point group apart by command, job, operation and
+// group; unsafe or oversized names are dropped from tags and fingerprint.
+func TestProcessorGroupsByWhatFailed(t *testing.T) {
+	t.Parallel()
+
+	fingerprint := func(scope Scope) ([]string, map[string]string) {
+		processed := processor{}.process(&sentry.Event{}, &sentry.EventHint{Data: capture{scope: scope}})
+		return processed.Fingerprint, processed.Tags
+	}
+	got, tags := fingerprint(Scope{
+		Command:   "operator:import-plan",
+		Job:       "import-dataset.v1",
+		Operation: "app.validate_address",
+		Group:     "provider_timeout",
+	})
+	want := []string{
+		"{{ default }}", "command:operator:import-plan", "job:import-dataset.v1",
+		"operation:app.validate_address", "group:provider_timeout",
+	}
+	if !reflect.DeepEqual(got, want) || tags["operation"] != "app.validate_address" {
+		t.Fatalf("fingerprint = %#v, tags = %#v", got, tags)
+	}
+	longest := strings.Repeat("a", 128)
+	if got, _ := fingerprint(Scope{Operation: longest, Group: longest}); len(got) != 3 {
+		t.Fatalf("128-byte names were dropped: %#v", got)
+	}
+	for name, scope := range map[string]Scope{
+		"unsafe operation":    {Operation: "app.x token=secret"},
+		"oversized operation": {Operation: strings.Repeat("a", 129)},
+		"unsafe group":        {Group: "has space"},
+		"oversized group":     {Group: strings.Repeat("a", 129)},
+		"unsafe command":      {Command: "import token=secret"},
+		"unsafe job":          {Job: "job token=secret"},
+		"oversized job":       {Job: strings.Repeat("a", 129)},
+	} {
+		got, tags := fingerprint(scope)
+		if len(got) != 1 {
+			t.Fatalf("%s: fingerprint = %#v", name, got)
+		}
+		if _, present := tags["operation"]; present {
+			t.Fatalf("%s: operation tag kept", name)
+		}
+	}
+}
+
 type databaseTestError struct{ message string }
 
 func (err databaseTestError) Error() string { return err.message }
